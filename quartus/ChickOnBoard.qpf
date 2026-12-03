@@ -1,0 +1,5 @@
+QUARTUS_VERSION = "18.1"
+DATE = "00:00:00  December 03, 2026"
+
+# Revisions
+PROJECT_REVISION = "ChickOnBoard"

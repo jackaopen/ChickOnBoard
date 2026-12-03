@@ -1,0 +1,27 @@
+# Quartus generated files
+quartus/db/
+quartus/incremental_db/
+quartus/output_files/
+quartus/simulation/
+quartus/greybox_tmp/
+quartus/.qsys_edit/
+quartus/*.qws
+quartus/*.qdf
+quartus/*.bak
+quartus/*_assignment_defaults.qdf
+quartus/c5_pin_model_dump.txt
+quartus/PLLJ_PLLSPE_INFO.txt
+*.rpt
+*.summary
+*.smsg
+*.done
+*.jdi
+*.pin
+*.sld
+*.cdf
+
+# ModelSim
+work/
+transcript
+*.wlf
+vsim.wlf
