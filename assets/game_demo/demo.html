@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ChickOnBoard — DE10-Lite FPGA 電子雞硬體行為模擬器</title>
+<style>
+  :root {
+    --bg: #0f141b;
+    --panel: #171f2a;
+    --panel-2: #1d2735;
+    --border: #2c3a4e;
+    --text: #e6edf3;
+    --muted: #8b9bb0;
+    --accent: #3b82f6;
+    --pcb: #143628;
+    --pcb-border: #235c44;
+    --led-on: #ff2a2a;
+    --led-off: #331414;
+    --mono: "Consolas", "JetBrains Mono", "SFMono-Regular", monospace;
+    --sans: "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px 20px 28px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.45;
+  }
+
+  .header {
+    max-width: 1180px;
+    margin: 0 auto 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+  .header .sub {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .power-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .btn {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-family: var(--sans);
+    font-weight: 600;
+    transition: background 0.12s, transform 0.06s, border-color 0.12s;
+  }
+  .btn:hover { background: #263447; border-color: #455a78; }
+  .btn:active { transform: translateY(1px); }
+  .btn-power-on { border-color: #2ea043; background: #183824; color: #7ee787; }
+  .btn-power-off { border-color: #da3633; background: #3b181b; color: #ffa198; }
+
+  .layout {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 668px) minmax(320px, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 1024px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  /* VGA Monitor Frame */
+  .monitor-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .monitor-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    background: #2ea043;
+    box-shadow: 0 0 6px #2ea043;
+  }
+  .status-dot.off { background: #555; box-shadow: none; }
+
+  .vga-wrap {
+    background: #05070a;
+    border: 2px solid #0b0e14;
+    border-radius: 4px;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    width: 100%;
+  }
+  canvas#vga {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .kbd-hint {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .kbd {
+    font-family: var(--mono);
+    background: #0d1218;
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 3px;
+    color: #cbd5e1;
+    font-size: 11px;
+  }
+
+  /* DE10-Lite Board Panel */
+  .board-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .section-label {
+    font-size: 11px;
+    font-family: var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* 7-Segment HEX5..HEX0 */
+  .hex-housing {
+    background: #090c10;
+    border: 1px solid #263040;
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    gap: 6px;
+  }
+  .hex-digit {
+    text-align: center;
+  }
+  .hex-digit svg {
+    width: 34px;
+    height: 54px;
+    display: block;
+  }
+  .hex-digit .pin {
+    font-size: 10px;
+    font-family: var(--mono);
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .seg { fill: #241012; transition: fill 0.05s; }
+  .seg.on { fill: #ff2e2e; filter: drop-shadow(0 0 3px rgba(255, 46, 46, 0.75)); }
+
+  /* Push Buttons KEY1, KEY0 */
+  .keys-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .key-btn {
+    cursor: pointer;
+    user-select: none;
+    background: #1c2636;
+    border: 1px solid #394b65;
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+    color: var(--text);
+    transition: transform 0.05s, background 0.1s;
+  }
+  .key-btn:hover { background: #243247; }
+  .key-btn:active, .key-btn.pressed {
+    transform: translateY(2px);
+    background: #132238;
+    border-color: #60a5fa;
+  }
+  .key-btn .k-name {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: #93c5fd;
+  }
+  .key-btn .k-desc {
+    font-size: 12px;
+    color: #cbd5e1;
+    margin-top: 2px;
+  }
+
+  /* LEDR + Slide Switches */
+  .sw-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .sw-unit {
+    background: #111720;
+    border: 1px solid #263244;
+    border-radius: 6px;
+    padding: 8px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .led-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--led-off);
+    border: 1px solid #4a1c1c;
+  }
+  .led-dot.on {
+    background: var(--led-on);
+    box-shadow: 0 0 8px #ff2a2a;
+  }
+  .led-name {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: #64748b;
+  }
+  .slide-track {
+    cursor: pointer;
+    width: 24px;
+    height: 42px;
+    background: #0a0e13;
+    border: 1px solid #3b495e;
+    border-radius: 4px;
+    position: relative;
+    padding: 3px;
+  }
+  .slide-knob {
+    width: 16px;
+    height: 16px;
+    border-radius: 2px;
+    background: #94a3b8;
+    position: absolute;
+    left: 3px;
+    bottom: 3px;
+    transition: bottom 0.12s, background 0.12s;
+  }
+  .slide-track.high .slide-knob {
+    bottom: 21px;
+    background: #38bdf8;
+  }
+  .sw-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: #e2e8f0;
+  }
+  .sw-role {
+    font-size: 10px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  /* RTL Register & UFM 32-bit Inspector */
+  .rtl-box {
+    background: #0b0f15;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .rtl-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px 12px;
+    margin-bottom: 8px;
+  }
+  .rtl-kv {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px dashed #1e293b;
+    padding: 2px 0;
+  }
+  .rtl-k { color: #8b9bb0; }
+  .rtl-v { color: #7dd3fc; font-weight: 700; }
+  .ufm-word {
+    margin-top: 6px;
+    padding: 6px 8px;
+    background: #131b26;
+    border: 1px solid #28364a;
+    border-radius: 4px;
+    font-size: 11px;
+    word-break: break-all;
+  }
+  .ufm-log {
+    margin-top: 6px;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>ChickOnBoard — DE10-Lite 電子雞硬體行為模擬器</h1>
+    <div class="sub">VGA 640×480 (12-bit RGB, 16×16→128×128 M9K Sprite) + HEX5..0 + UFM 32-bit Power-Off Save</div>
+  </div>
+  <div class="power-bar">
+    <button id="btnPower" class="btn btn-power-on" onclick="togglePower()">⚡ 開發板電源：ON（點此模擬斷電）</button>
+    <button class="btn" onclick="clearUFM()" title="模擬全新未燒錄存檔的空白 UFM Sector (0xFFFFFFFF)">抹除 UFM 存檔區</button>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- Left: 640x480 VGA Monitor -->
+  <div class="monitor-card">
+    <div class="monitor-top">
+      <div><span id="vgaDot" class="status-dot"></span>VGA 640×480 @ 60Hz (25 MHz Pixel Clock, No Framebuffer)</div>
+      <div id="clockBadge">tick_1hz: 1.0x</div>
+    </div>
+    <div class="vga-wrap">
+      <canvas id="vga" width="640" height="480"></canvas>
+    </div>
+    <div class="kbd-hint">
+      <span>快捷鍵：<span class="kbd">←</span> / <span class="kbd">→</span> 或 <span class="kbd">A</span> 對應 <b>KEY0 (切換選單)</b></span>
+      <span><span class="kbd">Enter</span> / <span class="kbd">Space</span> 對應 <b>KEY1 (執行動作)</b></span>
+      <span>先將 <b>SW[8]</b> 往上撥可快轉 8 倍體驗孵化與雙結局</span>
+    </div>
+  </div>
+
+  <!-- Right: DE10-Lite Physical Controls & RTL Inspector -->
+  <div class="board-card">
+    <!-- 7-Segment Display -->
+    <div>
+      <div class="section-label">
+        <span>Seven-Segment Display (HEX5 .. HEX0)</span>
+        <span id="hexModeLabel">Mode: AGE (SW[1]=0)</span>
+      </div>
+      <div class="hex-housing" id="hexContainer"></div>
+    </div>
+
+    <!-- Push Buttons -->
+    <div>
+      <div class="section-label">
+        <span>Push Buttons (Active-Low, Debounced + One-Pulse)</span>
+      </div>
+      <div class="keys-row">
+        <button id="btnKey1" class="key-btn" onclick="pressKey1()">
+          <div class="k-name">KEY[1]</div>
+          <div class="k-desc">確認執行動作 (Confirm)</div>
+        </button>
+        <button id="btnKey0" class="key-btn" onclick="pressKey0()">
+          <div class="k-name">KEY[0]</div>
+          <div class="k-desc">切換下方選單 (Select)</div>
+        </button>
+      </div>
+    </div>
+
+    <!-- LEDR & Slide Switches -->
+    <div>
+      <div class="section-label">
+        <span>Slide Switches &amp; LEDR[0] UFM Busy</span>
+        <span>點擊撥桿切換 0 / 1</span>
+      </div>
+      <div class="sw-grid">
+        <!-- SW9 Reset -->
+        <div class="sw-unit">
+          <div id="led9" class="led-dot"></div>
+          <div class="led-name">LEDR[9]</div>
+          <div id="sw9" class="slide-track" onclick="toggleSW(9)"><div class="slide-knob"></div></div>
+          <div class="sw-title">SW[9]</div>
+          <div class="sw-role">Reset<br>重置回蛋</div>
+        </div>
+        <!-- SW8 Fast -->
+        <div class="sw-unit">
+          <div id="led8" class="led-dot"></div>
+          <div class="led-name">LEDR[8]</div>
+          <div id="sw8" class="slide-track" onclick="toggleSW(8)"><div class="slide-knob"></div></div>
+          <div class="sw-title">SW[8]</div>
+          <div class="sw-role">Demo 加速<br>(8× 快轉)</div>
+        </div>
+        <!-- SW7 Save -->
+        <div class="sw-unit">
+          <div id="led0" class="led-dot"></div>
+          <div class="led-name">LEDR[0] Busy</div>
+          <div id="sw7" class="slide-track" onclick="toggleSW(7)"><div class="slide-knob"></div></div>
+          <div class="sw-title">SW[7]</div>
+          <div class="sw-role">手動存檔<br>(0→1 觸發)</div>
+        </div>
+        <!-- SW1 HEX Mode -->
+        <div class="sw-unit">
+          <div id="led1" class="led-dot"></div>
+          <div class="led-name">LEDR[1]</div>
+          <div id="sw1" class="slide-track" onclick="toggleSW(1)"><div class="slide-knob"></div></div>
+          <div class="sw-title">SW[1]</div>
+          <div class="sw-role">七段顯示<br>秒數/狀態</div>
+        </div>
+        <!-- SW0 Sleep -->
+        <div class="sw-unit">
+          <div id="led_sw0" class="led-dot"></div>
+          <div class="led-name">SLEEP</div>
+          <div id="sw0" class="slide-track" onclick="toggleSW(0)"><div class="slide-knob"></div></div>
+          <div class="sw-title">SW[0]</div>
+          <div class="sw-role">關燈睡覺<br>(RGB &gt;&gt; 1)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live RTL Registers & UFM 32-bit Save Format -->
+    <div>
+      <div class="section-label">
+        <span>RTL Registers &amp; UFM Sector 1 Inspector</span>
+      </div>
+      <div class="rtl-box">
+        <div class="rtl-grid">
+          <div class="rtl-kv"><span class="rtl-k">state[1:0]</span><span class="rtl-v" id="regState">0 (S_EGG)</span></div>
+          <div class="rtl-kv"><span class="rtl-k">age[11:0]</span><span class="rtl-v" id="regAge">0 s</span></div>
+          <div class="rtl-kv"><span class="rtl-k">hunger[3:0]</span><span class="rtl-v" id="regHunger">8 / 10</span></div>
+          <div class="rtl-kv"><span class="rtl-k">happy[3:0]</span><span class="rtl-v" id="regHappy">8 / 10</span></div>
+          <div class="rtl-kv"><span class="rtl-k">has_poop</span><span class="rtl-v" id="regPoop">1'b0</span></div>
+          <div class="rtl-kv"><span class="rtl-k">bad_care</span><span class="rtl-v" id="regBad">1'b0 (乖寶寶)</span></div>
+        </div>
+        <div class="ufm-word">
+          <div style="color:#8b9bb0; margin-bottom:2px;">{8'hA5, age[11:0], bad_care, has_poop, happy[3:0], hunger[3:0], state[1:0]}</div>
+          <div>Current Pack: <span id="packHex" style="color:#38bdf8; font-weight:700;">32'hA5000220</span></div>
+          <div>UFM Sector 1: <span id="ufmHex" style="color:#a7f3d0; font-weight:700;">32'hFFFFFFFF (Empty)</span></div>
+        </div>
+        <div class="ufm-log" id="ufmLog">就緒：上電自動檢查 UFM[31:24] == 8'hA5。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// =============================================================
+// 1. Hardware Constants & FSM States (from readme.md)
+// =============================================================
+const S_EGG   = 0; // 10s -> S_BABY
+const S_BABY  = 1; // 30s (age 40) -> S_ADULT
+const S_ADULT = 2; // branches by bad_care (GOOD vs REBEL)
+const S_DEAD  = 3;
+
+const UFM_STORAGE_KEY = "ChickOnBoard_UFM_Sector1";
+
+let powerOn = true;
+let sw = { 0: 0, 1: 0, 7: 0, 8: 0, 9: 0 };
+let ufmBusy = false;
+
+// Core RTL registers
+let state = S_EGG;
+let age = 0;          // 12-bit (0..4095)
+let hunger = 8;       // 4-bit (0..10)
+let happy = 8;        // 4-bit (0..10)
+let has_poop = 0;     // 1-bit
+let bad_care = 0;     // 1-bit: latches to 1 in S_BABY if hunger<=2 or happy<=2
+let menu_idx = 0;     // 0: Feed, 1: Play, 2: Clean
+
+// Internal timing counters
+let happyAnimTicks = 0; // 1s happy animation counter
+let clk1HzPhase = 0;    // toggles at 2Hz so 1Hz blink is visible
+let hungerDiv = 0;
+let happyDiv = 0;
+let lfsr = 0xACE1;      // 16-bit LFSR for pseudo-random poop spawning
+
+// =============================================================
+// 2. 16x16 Pixel-Art Sprites in Simulated M9K ROM (12-bit RGB)
+//    Palette codes:
+//    '.' = 12'hF0F (Transparent)
+//    'K' = 12'h111 (Outline Black)
+//    'W' = 12'hFFF (White)
+//    'E' = 12'hF5B (Eggshell Pink/Cream spots)
+//    'C' = 12'hFE9 (Egg Cream)
+//    'Y' = 12'hFD2 (Chick Yellow)
+//    'L' = 12'hFF8 (Light Yellow Highlight)
+//    'O' = 12'hF71 (Orange Beak/Feet)
+//    'R' = 12'hF22 (Red Crest / Rebel Mohawk / Alert)
+//    'B' = 12'h3BF (Halo Cyan / Cool Accent)
+//    'P' = 12'h852 (Poop Brown)
+//    'D' = 12'h531 (Dark Brown)
+//    'G' = 12'h9AB (Tombstone Gray)
+//    'S' = 12'h678 (Tombstone Shadow)
+// =============================================================
+const PALETTE_12BIT = {
+  '.': null,        // 12'hF0F transparent color-key
+  'K': [0x1, 0x1, 0x1],
+  'W': [0xF, 0xF, 0xF],
+  'C': [0xF, 0xE, 0xB],
+  'E': [0xF, 0x7, 0x9],
+  'Y': [0xF, 0xD, 0x2],
+  'L': [0xF, 0xF, 0x8],
+  'O': [0xF, 0x7, 0x0],
+  'R': [0xF, 0x2, 0x2],
+  'B': [0x3, 0xD, 0xF],
+  'P': [0x8, 0x5, 0x2],
+  'D': [0x5, 0x3, 0x1],
+  'G': [0x9, 0xA, 0xB],
+  'S': [0x5, 0x6, 0x7],
+};
+
+const SPRITES = {
+  egg_0: [
+    "................",
+    "......KKKK......",
+    "....KKCCCCKK....",
+    "...KCCCCCCCCK...",
+    "..KCCEECCCCEEK..",
+    "..KCCEECCCCEEK..",
+    ".KCCCCCCCCCCCCK.",
+    ".KCCCCCEECCCCCK.",
+    ".KCCCCCEECCCCCK.",
+    ".KCCCCCCCCCCCCK.",
+    ".KCCEECCCCEECCK.",
+    "..KCCCCCCCCCCK..",
+    "..KCCCCCCCCCCK..",
+    "...KKCCCCCCKK...",
+    ".....KKKKKK.....",
+    "................"
+  ],
+  egg_1: [
+    "................",
+    ".......KKKK.....",
+    ".....KKCCCCKK...",
+    "....KCCCCCCCCK..",
+    "...KCCEECCCCEEK.",
+    "...KCCEECCCCEEK.",
+    "..KCCCCCCCCCCCCK",
+    "..KCCCCCEECCCCCK",
+    ".KCCCCCEECCCCCK.",
+    ".KCCCCCCCCCCCCK.",
+    ".KCCEECCCCEECCK.",
+    "..KCCCCCCCCCCK..",
+    "..KCCCCCCCCCCK..",
+    "...KKCCCCCCKK...",
+    ".....KKKKKK.....",
+    "................"
+  ],
+  baby_idle: [
+    "................",
+    "................",
+    ".....KKKKKK.....",
+    "...KKLLLLLLKK...",
+    "..KLLYYYYYYLLK..",
+    "..KYYYYYYYYYYK..",
+    ".KYYYKYYYYKYYYK.",
+    ".KYYYYYYYYYYYYK.",
+    ".KYYYYYOOYYYYYK.",
+    ".KLYYYYYYYYYYLK.",
+    "..KYYYYYYYYYYK..",
+    "...KKYYYYYYKK...",
+    ".....KKKKKK.....",
+    ".....O....O.....",
+    "....OO....OO....",
+    "................"
+  ],
+  baby_happy: [
+    "..R..........R..",
+    ".RRR...KK...RRR.",
+    "..R..KKLLKK..R..",
+    "...KKLLLLLLKK...",
+    "..KYYYYYYYYYYK..",
+    ".KYYKYYYYYYKYYK.",
+    ".KYK.KYYYYK.KYK.",
+    ".KYYYYYOOYYYYYK.",
+    "KLYYYYYOOYYYYYLK",
+    "KYYYYYYYYYYYYYYK",
+    ".KKYYYYYYYYYYKK.",
+    "...KKYYYYYYKK...",
+    "....O.KKKK.O....",
+    "...OO......OO...",
+    "................",
+    "................"
+  ],
+  adult_good: [
+    ".....BBBBBB.....",
+    "....B......B....",
+    ".....BBBBBB.....",
+    "......RRRR......",
+    "....KKYYYYKK....",
+    "...KLLYYYYLLK...",
+    "..KYYYYYYYYYYK..",
+    "..KYYKYYYYKYYK..",
+    ".KYYYYYOOYYYYYK.",
+    "KLYYYYYOOYYYYYLK",
+    "KLYYYYYYYYYYYYLK",
+    "KYYYYYYYYYYYYYYK",
+    ".KYYYYYYYYYYYYK.",
+    "..KKYYYYYYYYKK..",
+    "....O.KKKK.O....",
+    "...OOO....OOO..."
+  ],
+  adult_good_happy: [
+    "....BBBBBBBB....",
+    "..R..BBBBBB..R..",
+    ".RRR..RRRR..RRR.",
+    "..R.KKYYYYKK.R..",
+    "...KLLYYYYLLK...",
+    "..KYYKYYYYKYYK..",
+    ".KYK.KYYYYK.KYK.",
+    "KLYYYYYOOYYYYYLK",
+    "KYYYYYYOOYYYYYYK",
+    "KYYYYYYYYYYYYYYK",
+    ".KYYYYYYYYYYYYK.",
+    "..KKYYYYYYYYKK..",
+    "....O.KKKK.O....",
+    "...OOO....OOO...",
+    "................",
+    "................"
+  ],
+  adult_bad: [
+    "......RRRR......",
+    ".....RRRRRR.....",
+    "....RRRRRRRR....",
+    "....KKYYYYKK....",
+    "...KYYYYYYYYK...",
+    "..KKKKKKKKKKKK..",
+    "..KKKKWKKKKKKW..",
+    "..KKKKKOOYKKKK..",
+    ".KYYYYYOOYYYYYK.",
+    ".KYYYYKKKKYYYYK.",
+    "KYYYYYYYYYYYYYYK",
+    "KYYKYYYYYYYYKYYK",
+    ".KYYYYYYYYYYYYK.",
+    "..KKYYYYYYYYKK..",
+    "....O.KKKK.O....",
+    "...OOO....OOO..."
+  ],
+  adult_bad_happy: [
+    ".....RRRRRR.....",
+    "....RRRRRRRR....",
+    "...KKYYYYYYKK...",
+    "..KYYYYYYYYYYK..",
+    ".KKKKKKKKKKKKKK.",
+    ".KKKKKWKKKKKKWK.",
+    ".KKKKKKOOYKKKKK.",
+    "KYYYYYYOOYYYYYYK",
+    "KYYYYYYYYYYYYYYK",
+    ".KYYYYYYYYYYYYK.",
+    "..KKYYYYYYYYKK..",
+    "....O.KKKK.O....",
+    "...OOO....OOO...",
+    "................",
+    "................",
+    "................"
+  ],
+  dead_grave: [
+    "................",
+    ".....KKKKKK.....",
+    "...KKGGGGGGKK...",
+    "..KGGGGGGGGGGK..",
+    "..KGGKGGGGKGGK..",
+    ".KGGKKKGGKKKGGK.",
+    ".KGGGKGKKGKGGGK.",
+    ".KGGGGGGGGGGGGK.",
+    ".KGGKKKKKKKKGGK.",
+    ".KGGGGGGGGGGGGK.",
+    ".KGGGKKKKKKGGGK.",
+    ".KGGGGGGGGSSSSK.",
+    ".KGGGGGGGSSSSSK.",
+    "KKKKKKKKKKKKKKKK",
+    "SSSSSSSSSSSSSSSS",
+    "................"
+  ],
+  poop: [
+    "................",
+    ".......KK.......",
+    "......KPPK......",
+    ".....KPPPPK.....",
+    "....KKPPPPKK....",
+    "...KPPPPPPPPK...",
+    "...KPPWPPWPPK...",
+    "..KKPPKPPKPPKK..",
+    ".KPPPPPPPPPPPPK.",
+    ".KPPPPDDDDPPPPK.",
+    "KPPPPPPPPPPPPPPK",
+    "KPPDDDDDDDDDDPPK",
+    ".KKKKKKKKKKKKKK.",
+    "................",
+    "................",
+    "................"
+  ],
+  bang: [
+    "......KKKK......",
+    ".....KRRRRK.....",
+    ".....KRRRRK.....",
+    ".....KRRRRK.....",
+    ".....KRRRRK.....",
+    ".....KRRRRK.....",
+    "......KKKK......",
+    "......KRRK......",
+    "......KRRK......",
+    ".......KK.......",
+    "................",
+    "......KKKK......",
+    ".....KRRRRK.....",
+    ".....KRRRRK.....",
+    "......KKKK......",
+    "................"
+  ]
+};
+
+// =============================================================
+// 3. 12-bit Color Helper (with SW[0] RGB >> 1 Hardware Dimmer!)
+// =============================================================
+function rgb12(r4, g4, b4) {
+  if (sw[0]) {
+    r4 = r4 >> 1;
+    g4 = g4 >> 1;
+    b4 = b4 >> 1;
+  }
+  const r8 = (r4 << 4) | r4;
+  const g8 = (g4 << 4) | g4;
+  const b8 = (b4 << 4) | b4;
+  return `rgb(${r8},${g8},${b8})`;
+}
+
+// =============================================================
+// 4. Seven-Segment Display (HEX5..HEX0) Setup & Decoder
+// =============================================================
+const SEG_MAP = {
+  '0': 0b0111111, '1': 0b0000110, '2': 0b1011011, '3': 0b1001111,
+  '4': 0b1100110, '5': 0b1101101, '6': 0b1111101, '7': 0b0000111,
+  '8': 0b1111111, '9': 0b1101111,
+  'E': 0b1111001, 'G': 0b0111101, 'B': 0b1111100, 'A': 0b1110111,
+  'Y': 0b1101110, 'O': 0b1011100, 'D': 0b1011110, 'S': 0b1101101,
+  'L': 0b0111000, 'P': 0b1110011, '-': 0b1000000, ' ': 0b0000000
+};
+
+function initHexDOM() {
+  const box = document.getElementById("hexContainer");
+  box.innerHTML = "";
+  for (let i = 5; i >= 0; i--) {
+    const div = document.createElement("div");
+    div.className = "hex-digit";
+    div.innerHTML = `
+      <svg viewBox="0 0 40 64">
+        <polygon id="h${i}_0" class="seg" points="8,4 32,4 28,9 12,9"/>
+        <polygon id="h${i}_1" class="seg" points="33,6 36,9 34,29 30,27 31,10"/>
+        <polygon id="h${i}_2" class="seg" points="30,35 34,33 32,54 28,51 29,36"/>
+        <polygon id="h${i}_3" class="seg" points="10,52 27,52 30,57 6,57"/>
+        <polygon id="h${i}_4" class="seg" points="6,33 10,35 9,51 5,54"/>
+        <polygon id="h${i}_5" class="seg" points="8,6 12,10 10,27 6,29"/>
+        <polygon id="h${i}_6" class="seg" points="11,29 29,29 32,32 29,34 11,34 8,32"/>
+      </svg>
+      <div class="pin">HEX${i}</div>
+    `;
+    box.appendChild(div);
+  }
+}
+
+function renderHexDisplay() {
+  let str = "      ";
+  if (powerOn) {
+    if (sw[1] === 0) {
+      // Show survival age in seconds (right-aligned 6 digits)
+      str = String(age).padStart(6, "0").slice(-6);
+    } else {
+      // Show status word: EGG / BABY / GOOD / BAD / DEAD
+      if (sw[0] && state !== S_DEAD) str = " SLEEP";
+      else if (state === S_EGG)   str = "   EGG";
+      else if (state === S_BABY)  str = "  BABY";
+      else if (state === S_ADULT) str = bad_care ? "   BAD" : "  GOOD";
+      else                        str = "  DEAD";
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const ch = str[5 - i] || " ";
+    const mask = powerOn ? (SEG_MAP[ch] || 0) : 0;
+    for (let s = 0; s < 7; s++) {
+      const el = document.getElementById(`h${i}_${s}`);
+      if (el) el.classList.toggle("on", Boolean((mask >> s) & 1));
+    }
+  }
+}
+
+// =============================================================
+// 5. UFM 32-bit Pack / Unpack & Boot Restore (readme.md Sec 5)
+//    {8'hA5, age[11:0], bad_care, has_poop, happy[3:0], hunger[3:0], state[1:0]}
+// =============================================================
+function packSaveWord() {
+  const magic = 0xA5;
+  const a12 = age & 0xFFF;
+  const bc1 = bad_care & 1;
+  const hp1 = has_poop & 1;
+  const ha4 = happy & 0xF;
+  const hu4 = hunger & 0xF;
+  const st2 = state & 0x3;
+  // Use unsigned 32-bit math
+  const word = (
+    ((magic << 24) >>> 0) |
+    ((a12 << 12) >>> 0) |
+    ((bc1 << 11) >>> 0) |
+    ((hp1 << 10) >>> 0) |
+    ((ha4 << 6) >>> 0) |
+    ((hu4 << 2) >>> 0) |
+    st2
+  ) >>> 0;
+  return word;
+}
+
+function toHex32(val) {
+  return "32'h" + (val >>> 0).toString(16).toUpperCase().padStart(8, "0");
+}
+
+function bootFromUFM() {
+  const raw = localStorage.getItem(UFM_STORAGE_KEY);
+  if (raw !== null) {
+    const word = Number(raw) >>> 0;
+    const magic = (word >>> 24) & 0xFF;
+    if (magic === 0xA5) {
+      age      = (word >>> 12) & 0xFFF;
+      bad_care = (word >>> 11) & 1;
+      has_poop = (word >>> 10) & 1;
+      happy    = (word >>> 6) & 0xF;
+      hunger   = (word >>> 2) & 0xF;
+      state    = word & 0x3;
+      setLog(`開機讀檔成功：偵測到 8'hA5，已從 UFM 還原進度 (${toHex32(word)})。`);
+      return;
+    }
+  }
+  resetToEgg("開機讀檔：UFM 無 8'hA5 驗證碼，從 S_EGG 初始狀態開始。");
+}
+
+function triggerManualSave() {
+  if (!powerOn || ufmBusy) return;
+  ufmBusy = true;
+  updateLEDs();
+  setLog("UFM Avalon-MM：解除寫入保護 → 抹除 Sector 1 中... (LEDR[0] ON)");
+  const wordToSave = packSaveWord();
+  setTimeout(() => {
+    if (!powerOn) { ufmBusy = false; updateLEDs(); return; }
+    localStorage.setItem(UFM_STORAGE_KEY, String(wordToSave));
+    ufmBusy = false;
+    updateLEDs();
+    updateInspector();
+    setLog(`UFM 存檔完成：已寫入 ${toHex32(wordToSave)} 並重新上鎖！可點擊右上角「模擬斷電」測試。`);
+  }, 650);
+}
+
+function clearUFM() {
+  localStorage.removeItem(UFM_STORAGE_KEY);
+  updateInspector();
+  setLog("已抹除 UFM Sector 1 為空白狀態 (32'hFFFFFFFF)。");
+}
+
+function setLog(msg) {
+  document.getElementById("ufmLog").textContent = msg;
+}
+
+// =============================================================
+// 6. Pet FSM & 1Hz Game Logic Tick
+// =============================================================
+function resetToEgg(logMsg) {
+  state = S_EGG;
+  age = 0;
+  hunger = 8;
+  happy = 8;
+  has_poop = 0;
+  bad_care = 0;
+  happyAnimTicks = 0;
+  hungerDiv = 0;
+  happyDiv = 0;
+  if (logMsg) setLog(logMsg);
+}
+
+function stepLFSR() {
+  const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1;
+  lfsr = ((lfsr >> 1) | (bit << 15)) & 0xFFFF;
+  return lfsr;
+}
+
+function gameTick1Hz() {
+  if (!powerOn) return;
+  if (sw[9]) {
+    resetToEgg("SW[9] Reset 為 High：重置並保持在 S_EGG。");
+    return;
+  }
+
+  if (happyAnimTicks > 0) happyAnimTicks--;
+
+  // Sleep mode (SW[0]): pauses stat drain and poop spawning
+  if (sw[0]) return;
+  if (state === S_DEAD) return;
+
+  age = Math.min(4095, age + 1);
+
+  if (state === S_EGG) {
+    if (age >= 10) {
+      state = S_BABY;
+      hunger = 8;
+      happy = 8;
+      setLog("孵化成功！進入 S_BABY（幼年階段 30 秒，注意別讓數值掉到 <= 2）。");
+    }
+    return;
+  }
+
+  // S_BABY or S_ADULT stat decay
+  const drain = has_poop ? 2 : 1; // Poop doubles decay rate!
+
+  hungerDiv++;
+  if (hungerDiv >= 3) {
+    hungerDiv = 0;
+    hunger = Math.max(0, hunger - drain); // Saturation subtraction
+  }
+
+  happyDiv++;
+  if (happyDiv >= 4) {
+    happyDiv = 0;
+    happy = Math.max(0, happy - drain);
+  }
+
+  // Latch bad_care in S_BABY if either stat drops <= 2
+  if (state === S_BABY && (hunger <= 2 || happy <= 2) && bad_care === 0) {
+    bad_care = 1;
+    setLog("警告：幼年期數值 <= 2，bad_care 已鎖定為 1（成年將變成叛逆版）！");
+  }
+
+  // Death check
+  if (hunger === 0 || happy === 0) {
+    state = S_DEAD;
+    setLog("任一數值歸零，電子雞進入 S_DEAD。可撥動 SW[9] 重置或斷電重讀舊存檔。");
+    return;
+  }
+
+  // Baby -> Adult transition after 30s in Baby (age >= 40)
+  if (state === S_BABY && age >= 40) {
+    state = S_ADULT;
+    setLog(bad_care
+      ? "成長為 S_ADULT（結局分支：叛逆版酷雞）！"
+      : "成長為 S_ADULT（結局分支：乖寶寶皇冠雞）！");
+  }
+
+  // Pseudo-random poop event via LFSR
+  if (!has_poop && (stepLFSR() % 9 === 0)) {
+    has_poop = 1;
+    setLog("出現大便 (has_poop=1)！未清理前飽食與快樂扣血速度 ×2！");
+  }
+}
+
+// =============================================================
+// 7. Button & Switch Handlers
+// =============================================================
+function pressKey0() {
+  if (!powerOn || sw[9]) return;
+  menu_idx = (menu_idx + 1) % 3;
+  drawVGA();
+}
+
+function pressKey1() {
+  if (!powerOn || sw[9]) return;
+  if (state === S_EGG || state === S_DEAD || sw[0]) return;
+
+  if (menu_idx === 0) {
+    hunger = 10;
+    setLog("執行 [Feed 餵食]：飽食度補滿至 10！");
+  } else if (menu_idx === 1) {
+    happy = 10;
+    happyAnimTicks = sw[8] ? 4 : 2; // ~1-2s happy animation
+    setLog("執行 [Play 玩耍]：快樂度補滿至 10，播放開心跳躍動畫！");
+  } else if (menu_idx === 2) {
+    if (has_poop) {
+      has_poop = 0;
+      setLog("執行 [Clean 清理]：大便已清除，扣血速率恢復正常。");
+    } else {
+      setLog("執行 [Clean 清理]：目前環境很乾淨。");
+    }
+  }
+  updateAllUI();
+}
+
+function toggleSW(idx) {
+  const prev = sw[idx];
+  sw[idx] = prev ? 0 : 1;
+  document.getElementById("sw" + idx).classList.toggle("high", sw[idx] === 1);
+
+  // Positive edge detector on SW[7] (0 -> 1) triggers UFM save
+  if (idx === 7 && prev === 0 && sw[7] === 1) {
+    triggerManualSave();
+  }
+  if (idx === 9 && sw[9] === 1 && powerOn) {
+    resetToEgg("SW[9] Reset 觸發：已重置回 S_EGG（撥回 0 開始孵化計時）。");
+  }
+  if (idx === 1) {
+    document.getElementById("hexModeLabel").textContent =
+      sw[1] ? "Mode: STATUS TEXT (SW[1]=1)" : "Mode: AGE (SW[1]=0)";
+  }
+  if (idx === 8) {
+    restartGameTimer();
+  }
+  updateAllUI();
+}
+
+function togglePower() {
+  powerOn = !powerOn;
+  const btn = document.getElementById("btnPower");
+  const dot = document.getElementById("vgaDot");
+  if (powerOn) {
+    btn.className = "btn btn-power-on";
+    btn.textContent = "⚡ 開發板電源：ON（點此模擬斷電）";
+    dot.classList.remove("off");
+    bootFromUFM();
+  } else {
+    btn.className = "btn btn-power-off";
+    btn.textContent = "🔌 開發板已斷電：OFF（點此重新上電讀 UFM）";
+    dot.classList.add("off");
+    ufmBusy = false;
+    setLog("開發板已斷電：RAM 暫存器清空，等待重新上電從 UFM Sector 1 載入進度...");
+  }
+  updateAllUI();
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight" || e.key === "a" || e.key === "A") {
+    e.preventDefault();
+    pressKey0();
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    if (powerOn && !sw[9]) { menu_idx = (menu_idx + 2) % 3; drawVGA(); }
+  } else if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    pressKey1();
+  }
+});
+
+// =============================================================
+// 8. VGA 640x480 Live Scanline Renderer (readme.md Sec 4)
+// =============================================================
+const canvas = document.getElementById("vga");
+const ctx = canvas.getContext("2d");
+
+function drawSprite16(grid, x0, y0, scale) {
+  for (let r = 0; r < 16; r++) {
+    const row = grid[r];
+    for (let c = 0; c < 16; c++) {
+      const rgb = PALETTE_12BIT[row[c]];
+      if (!rgb) continue; // 12'hF0F transparent color-key
+      ctx.fillStyle = rgb12(rgb[0], rgb[1], rgb[2]);
+      ctx.fillRect(x0 + c * scale, y0 + r * scale, scale, scale);
+    }
+  }
+}
+
+// Simple blocky pixel font helper for VGA HUD & Menu labels
+function drawPixelText(text, x, y, size, r4, g4, b4) {
+  ctx.fillStyle = rgb12(r4, g4, b4);
+  ctx.font = `bold ${size}px "Consolas", monospace`;
+  ctx.textBaseline = "top";
+  ctx.fillText(text, x, y);
+}
+
+function drawStatBar(label, val, x, y, blink1Hz) {
+  drawPixelText(label, x, y, 16, 0xF, 0xF, 0xF);
+  const lowAlert = val <= 2 && state !== S_EGG;
+  for (let i = 0; i < 10; i++) {
+    const bx = x + i * 24;
+    const by = y + 22;
+    // Outer frame
+    ctx.fillStyle = rgb12(0x3, 0x4, 0x5);
+    ctx.fillRect(bx, by, 20, 22);
+
+    if (i < val) {
+      if (lowAlert) {
+        // Blink red on clk_1hz when <= 2
+        ctx.fillStyle = blink1Hz ? rgb12(0xF, 0x2, 0x2) : rgb12(0x5, 0x1, 0x1);
+      } else {
+        ctx.fillStyle = rgb12(0x2, 0xD, 0x4);
+      }
+      ctx.fillRect(bx + 2, by + 2, 16, 18);
+    } else {
+      ctx.fillStyle = rgb12(0x1, 0x1, 0x2);
+      ctx.fillRect(bx + 2, by + 2, 16, 18);
+    }
+  }
+}
+
+function drawVGA() {
+  if (!powerOn) {
+    ctx.fillStyle = "#030406";
+    ctx.fillRect(0, 0, 640, 480);
+    return;
+  }
+
+  const blinkOn = (clk1HzPhase % 2) === 0;
+
+  // --- Zone 1: Top HUD (y: 0..79) ---
+  ctx.fillStyle = rgb12(0x1, 0x2, 0x4);
+  ctx.fillRect(0, 0, 640, 80);
+  ctx.fillStyle = rgb12(0x3, 0x5, 0x8);
+  ctx.fillRect(0, 78, 640, 2);
+
+  drawStatBar(`HUNGER (${hunger}/10)`, hunger, 32, 14, blinkOn);
+  drawStatBar(`HAPPY  (${happy}/10)`, happy, 368, 14, blinkOn);
+
+  // --- Zone 2: Middle Stage (y: 80..399) ---
+  // Sky & Grass background
+  ctx.fillStyle = rgb12(0xB, 0xE, 0xF);
+  ctx.fillRect(0, 80, 640, 256);
+  ctx.fillStyle = rgb12(0x5, 0xB, 0x5);
+  ctx.fillRect(0, 336, 640, 64);
+  ctx.fillStyle = rgb12(0x3, 0x8, 0x3);
+  ctx.fillRect(0, 336, 640, 6);
+
+  // Stage status badge
+  const stageNames = ["STAGE: EGG", "STAGE: BABY", bad_care ? "ADULT (REBEL)" : "ADULT (GOOD)", "STAGE: DEAD"];
+  drawPixelText(stageNames[state], 20, 94, 16, 0x1, 0x2, 0x4);
+  if (sw[0]) {
+    drawPixelText("SLEEP MODE (SW[0]=1, PAUSED & RGB>>1)", 260, 94, 16, 0xF, 0xE, 0x6);
+  } else if ((hunger <= 2 || happy <= 2) && state !== S_EGG && state !== S_DEAD && blinkOn) {
+    drawPixelText("! LOW STAT WARNING !", 410, 94, 16, 0xF, 0x1, 0x1);
+  }
+
+  // Pick 16x16 pet sprite & scale 8x (>> 3 -> 128x128)
+  let petSprite = SPRITES.egg_0;
+  if (state === S_EGG) {
+    petSprite = blinkOn ? SPRITES.egg_0 : SPRITES.egg_1;
+  } else if (state === S_BABY) {
+    petSprite = happyAnimTicks > 0 ? SPRITES.baby_happy : SPRITES.baby_idle;
+  } else if (state === S_ADULT) {
+    if (bad_care) {
+      petSprite = happyAnimTicks > 0 ? SPRITES.adult_bad_happy : SPRITES.adult_bad;
+    } else {
+      petSprite = happyAnimTicks > 0 ? SPRITES.adult_good_happy : SPRITES.adult_good;
+    }
+  } else {
+    petSprite = SPRITES.dead_grave;
+  }
+
+  const jumpOffset = (happyAnimTicks > 0 && blinkOn) ? -16 : 0;
+  drawSprite16(petSprite, 256, 214 + jumpOffset, 8); // 16*8 = 128x128 centered!
+
+  // Poop sprite (16x16 scaled 5x = 80x80) + flashing red '!' alert
+  if (has_poop) {
+    drawSprite16(SPRITES.poop, 430, 266, 5);
+    if (blinkOn) {
+      drawSprite16(SPRITES.bang, 446, 186, 4);
+    }
+  }
+
+  // --- Zone 3: Bottom Action Menu (y: 400..479) ---
+  ctx.fillStyle = rgb12(0x1, 0x2, 0x3);
+  ctx.fillRect(0, 400, 640, 80);
+  ctx.fillStyle = rgb12(0x3, 0x5, 0x8);
+  ctx.fillRect(0, 400, 640, 2);
+
+  const menus = ["FEED", "PLAY", "CLEAN"];
+  for (let i = 0; i < 3; i++) {
+    const mx = 38 + i * 196;
+    const my = 416;
+    const mw = 172;
+    const mh = 48;
+    const selected = (menu_idx === i);
+
+    // Highlight border for selected menu item
+    ctx.fillStyle = selected ? rgb12(0xF, 0xD, 0x2) : rgb12(0x4, 0x5, 0x6);
+    ctx.fillRect(mx, my, mw, mh);
+
+    ctx.fillStyle = selected ? rgb12(0x2, 0x4, 0x7) : rgb12(0x1, 0x1, 0x2);
+    ctx.fillRect(mx + 4, my + 4, mw - 8, mh - 8);
+
+    const label = selected ? `> ${menus[i]} <` : `  ${menus[i]}  `;
+    drawPixelText(label, mx + 28, my + 15, 18, selected ? 0xF : 0x9, selected ? 0xF : 0xA, selected ? 0x4 : 0xB);
+  }
+}
+
+// =============================================================
+// 9. Inspector & Timers
+// =============================================================
+function updateLEDs() {
+  document.getElementById("led0").classList.toggle("on", powerOn && ufmBusy);
+  document.getElementById("led9").classList.toggle("on", powerOn && Boolean(sw[9]));
+  document.getElementById("led8").classList.toggle("on", powerOn && Boolean(sw[8]));
+  document.getElementById("led1").classList.toggle("on", powerOn && Boolean(sw[1]));
+  document.getElementById("led_sw0").classList.toggle("on", powerOn && Boolean(sw[0]));
+}
+
+function updateInspector() {
+  const stNames = ["2'd0 (S_EGG)", "2'd1 (S_BABY)", "2'd2 (S_ADULT)", "2'd3 (S_DEAD)"];
+  document.getElementById("regState").textContent  = powerOn ? stNames[state] : "-- (OFF)";
+  document.getElementById("regAge").textContent    = powerOn ? `${age} s` : "--";
+  document.getElementById("regHunger").textContent = powerOn ? `${hunger} / 10` : "--";
+  document.getElementById("regHappy").textContent  = powerOn ? `${happy} / 10` : "--";
+  document.getElementById("regPoop").textContent   = powerOn ? `1'b${has_poop}` : "--";
+  document.getElementById("regBad").textContent    = powerOn ? (bad_care ? "1'b1 (叛逆版)" : "1'b0 (乖寶寶)") : "--";
+
+  document.getElementById("packHex").textContent = powerOn ? toHex32(packSaveWord()) : "--------";
+  const saved = localStorage.getItem(UFM_STORAGE_KEY);
+  document.getElementById("ufmHex").textContent =
+    saved !== null ? toHex32(Number(saved) >>> 0) : "32'hFFFFFFFF (Empty)";
+  document.getElementById("clockBadge").textContent =
+    sw[8] ? "tick_1hz: 8.0x (SW[8] FAST)" : "tick_1hz: 1.0x (Normal)";
+}
+
+function updateAllUI() {
+  updateLEDs();
+  renderHexDisplay();
+  updateInspector();
+  drawVGA();
+}
+
+let logicTimer = null;
+function restartGameTimer() {
+  if (logicTimer) clearInterval(logicTimer);
+  const periodMs = sw[8] ? 125 : 1000; // SW[8]=1 -> 8x faster!
+  logicTimer = setInterval(() => {
+    gameTick1Hz();
+    updateAllUI();
+  }, periodMs);
+}
+
+// 2Hz visual blink phase for 1Hz flashing alerts & idle egg wobble
+setInterval(() => {
+  clk1HzPhase = (clk1HzPhase + 1) & 0xFF;
+  if (powerOn) drawVGA();
+}, 400);
+
+// Boot initialization
+initHexDOM();
+bootFromUFM();
+restartGameTimer();
+updateAllUI();
+</script>
+</body>
+</html>
