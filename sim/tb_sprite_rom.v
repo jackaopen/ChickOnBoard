@@ -1,4 +1,5 @@
 `timescale 1ns/1ps
+`default_nettype none
 
 module tb_sprite_rom;
 
@@ -60,3 +61,5 @@ initial begin
 end
 
 endmodule
+
+`default_nettype wire
