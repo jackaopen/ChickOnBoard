@@ -1,4 +1,6 @@
 //讓 FPGA 讀取圖庫
+
+`default_nettype none
 module sprite_rom(
     input wire clk,
     input wire [3:0] sprite_id,
@@ -27,3 +29,5 @@ module sprite_rom(
     end
 
 endmodule
+
+`default_nettype wire
