@@ -1,5 +1,5 @@
 // =============================================================
-// ChickOnBoard - top level (empty template)
+// ChickOnBoard - top level
 // Board : DE10-Lite (MAX 10 10M50DAF484C7G)
 //
 // Port usage plan (see readme.md):
@@ -96,25 +96,88 @@ module ChickOnBoard #(
     wire [3:0]  col;
     wire [11:0] color;           // {R,G,B}, 12'hF0F = transparent
 
-    // ---- TODO (group D): instantiate modules here ----
-    // Pass the parameters down, e.g. clk_en_gen #(.SEC(SEC)) u_clk ( ... );
+    // =========================================================
+    // Module instances
+    // =========================================================
 
-    // Safe defaults until real logic is added.
-    // Delete the matching assign when a module drives that output.
-    assign LEDR  = 10'b0;
+    // ---- Group A: timing, inputs, 7-segment ----
+    clk_en_gen #(.SEC(SEC)) u_clk (
+        .clk(CLOCK_50), .rst(rst), .fast(fast),
+        .pix_en(pix_en), .tick_1hz(tick_1hz), .blink(blink)
+    );
 
-    assign HEX0  = 8'hFF;        // all segments off
-    assign HEX1  = 8'hFF;
-    assign HEX2  = 8'hFF;
-    assign HEX3  = 8'hFF;
-    assign HEX4  = 8'hFF;
-    assign HEX5  = 8'hFF;
+    input_ctrl #(.DEBOUNCE(DEBOUNCE)) u_input (
+        .clk(CLOCK_50), .KEY(KEY), .SW(SW),
+        .key_sel(key_sel), .key_ok(key_ok), .rst(rst),
+        .sleep(sleep), .fast(fast), .save_req(save_req)
+    );
 
-    assign VGA_R  = 4'h0;
-    assign VGA_G  = 4'h0;
-    assign VGA_B  = 4'h0;
-    assign VGA_HS = 1'b1;
-    assign VGA_VS = 1'b1;
+    hex_display u_hex (
+        .clk(CLOCK_50), .age(age),
+        .HEX0(HEX0), .HEX1(HEX1), .HEX2(HEX2),
+        .HEX3(HEX3), .HEX4(HEX4), .HEX5(HEX5)
+    );
+
+    // ---- Group B: game rules ----
+    menu_ctrl #(.SEC(SEC)) u_menu (
+        .clk(CLOCK_50), .rst(rst), .key_sel(key_sel), .key_ok(key_ok),
+        .state(state), .sleep(sleep), .menu_idx(menu_idx),
+        .act_feed(act_feed), .act_play(act_play), .act_clean(act_clean),
+        .happy_anim(happy_anim)
+    );
+
+    pet_stats u_stats (
+        .clk(CLOCK_50), .rst(rst), .tick_1hz(tick_1hz), .sleep(sleep),
+        .state(state),
+        .act_feed(act_feed), .act_play(act_play), .act_clean(act_clean),
+        .load_valid(load_valid), .load_hunger(load_hunger),
+        .load_happy(load_happy), .load_poop(load_poop),
+        .hunger(hunger), .happy(happy), .has_poop(has_poop)
+    );
+
+    pet_fsm u_fsm (
+        .clk(CLOCK_50), .rst(rst), .tick_1hz(tick_1hz), .sleep(sleep),
+        .hunger(hunger), .happy(happy),
+        .load_valid(load_valid), .load_state(load_state),
+        .load_age(load_age), .load_bad_care(load_bad_care),
+        .state(state), .age(age), .bad_care(bad_care)
+    );
+
+    // ---- Group C: picture. No rst, so the screen keeps scanning ----
+    vga_timing u_vga (
+        .clk(CLOCK_50), .pix_en(pix_en),
+        .pixel_x(pixel_x), .pixel_y(pixel_y),
+        .video_on(video_on), .hsync(hsync), .vsync(vsync)
+    );
+
+    sprite_rom u_rom (
+        .clk(CLOCK_50), .sprite_id(sprite_id),
+        .row(row), .col(col), .color(color)
+    );
+
+    pixel_renderer u_render (
+        .clk(CLOCK_50), .pix_en(pix_en), .blink(blink), .sleep(sleep),
+        .pixel_x(pixel_x), .pixel_y(pixel_y), .video_on(video_on),
+        .hsync(hsync), .vsync(vsync),
+        .state(state), .hunger(hunger), .happy(happy),
+        .has_poop(has_poop), .bad_care(bad_care),
+        .happy_anim(happy_anim), .menu_idx(menu_idx),
+        .color(color), .sprite_id(sprite_id), .row(row), .col(col),
+        .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B),
+        .VGA_HS(VGA_HS), .VGA_VS(VGA_VS)
+    );
+
+    // ---- Stand-ins for ufm_save (*): delete when it is connected ----
+    assign load_valid    = 1'b0;
+    assign load_state    = 2'd0;
+    assign load_age      = 12'd0;
+    assign load_bad_care = 1'b0;
+    assign load_hunger   = 4'd0;
+    assign load_happy    = 4'd0;
+    assign load_poop     = 1'b0;
+    assign ufm_busy      = 1'b0;
+
+    assign LEDR = {9'b0, ufm_busy};
 
 endmodule
 

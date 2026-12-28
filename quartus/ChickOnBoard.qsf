@@ -5,6 +5,7 @@
 # =============================================================
 
 # ---------- Device / project ----------
+set_global_assignment -name SEARCH_PATH ".."
 set_global_assignment -name FAMILY "MAX 10"
 set_global_assignment -name DEVICE 10M50DAF484C7G
 set_global_assignment -name TOP_LEVEL_ENTITY ChickOnBoard
@@ -31,6 +32,15 @@ set_global_assignment -name STRATIX_DEVICE_IO_STANDARD "3.3-V LVTTL"
 
 # ---------- Source files ----------
 set_global_assignment -name VERILOG_FILE ../src/ChickOnBoard.v
+set_global_assignment -name VERILOG_FILE ../src/clk_en_gen.v
+set_global_assignment -name VERILOG_FILE ../src/input_ctrl.v
+set_global_assignment -name VERILOG_FILE ../src/hex_display.v
+set_global_assignment -name VERILOG_FILE ../src/menu_ctrl.v
+set_global_assignment -name VERILOG_FILE ../src/pet_stats.v
+set_global_assignment -name VERILOG_FILE ../src/pet_fsm.v
+set_global_assignment -name VERILOG_FILE ../src/vga_timing.v
+set_global_assignment -name VERILOG_FILE ../src/sprite_rom.v
+set_global_assignment -name VERILOG_FILE ../src/pixel_renderer.v
 set_global_assignment -name SDC_FILE ChickOnBoard.sdc
 
 # ---------- Clock (50 MHz) ----------
