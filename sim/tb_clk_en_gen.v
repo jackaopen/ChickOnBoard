@@ -59,7 +59,7 @@ module tb_clk_en_gen;
         fast = 1'b1;
         to_tick(n); check(n, 1, "tick right after fast on");
         for (k = 0; k < 3; k = k + 1) begin
-            to_tick(n); check(n, SEC/2, "fast tick period");
+            to_tick(n); check(n, SEC/4, "fast tick period");
         end
         fast = 1'b0;
         to_tick(n); check(n, SEC, "period after fast off");

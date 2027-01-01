@@ -20,8 +20,18 @@ module menu_ctrl #(
     wire can_act;
     assign can_act = !sleep && (state == BABY || state == ADULT);
 
-    // Reserved extension.
-    assign happy_anim = 1'b0;
+    localparam ANIM_WIDTH = (SEC <= 1) ? 1 : $clog2(SEC + 1);
+    reg [ANIM_WIDTH-1:0] anim_count = 0;
+    assign happy_anim = (anim_count != 0);
+
+    always @(posedge clk) begin
+        if (rst)
+            anim_count <= 0;
+        else if (key_ok && can_act && menu_idx == PLAY)
+            anim_count <= SEC;
+        else if (anim_count != 0)
+            anim_count <= anim_count - 1'b1;
+    end
 
     always @(posedge clk) begin
         if (rst)

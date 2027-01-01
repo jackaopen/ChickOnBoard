@@ -21,8 +21,8 @@ module pet_stats (
     localparam BABY = 2'd1, ADULT = 2'd2;
 
     // Count game-time ticks, not 50 MHz clock cycles.
-    reg [1:0] hunger_cnt = 2'd0;
-    reg [1:0] happy_cnt  = 2'd0;
+    reg [4:0] hunger_cnt = 5'd0;
+    reg [4:0] happy_cnt  = 5'd0;
 
     // A non-zero seed; keep running even during reset, sleep and death.
     // Same 16-bit feedback taps as the HTML reference demo.
@@ -34,8 +34,11 @@ module pet_stats (
     // action in the one-clock interval before pet_fsm enters DEAD.
     wire active = !sleep && (state == BABY || state == ADULT)
                   && (hunger != 4'd0) && (happy != 4'd0);
-    wire hunger_dec = tick_1hz && (hunger_cnt == 2'd2);
-    wire happy_dec  = tick_1hz && (happy_cnt  == 2'd3);
+    // One low-rate counter per stat; maturation keeps elapsed ticks.
+    wire [4:0] hunger_limit = (state == ADULT) ? 5'd15 : 5'd11;
+    wire [4:0] happy_limit  = (state == ADULT) ? 5'd19 : 5'd15;
+    wire hunger_dec = tick_1hz && (hunger_cnt >= hunger_limit);
+    wire happy_dec  = tick_1hz && (happy_cnt  >= happy_limit);
     wire [3:0] drain = has_poop ? 4'd2 : 4'd1;
 
     always @(posedge clk) begin
@@ -44,23 +47,23 @@ module pet_stats (
             hunger     <= 4'd8;
             happy      <= 4'd8;
             has_poop   <= 1'b0;
-            hunger_cnt <= 2'd0;
-            happy_cnt  <= 2'd0;
+            hunger_cnt <= 5'd0;
+            happy_cnt  <= 5'd0;
         end else if (load_valid) begin
             // The save word does not store the two partial intervals.
             // Restart them on load and clamp malformed saved stats.
             hunger     <= (load_hunger > 4'd10) ? 4'd10 : load_hunger;
             happy      <= (load_happy  > 4'd10) ? 4'd10 : load_happy;
             has_poop   <= load_poop;
-            hunger_cnt <= 2'd0;
-            happy_cnt  <= 2'd0;
+            hunger_cnt <= 5'd0;
+            happy_cnt  <= 5'd0;
         end else if (active) begin
             if (tick_1hz) begin
-                hunger_cnt <= hunger_dec ? 2'd0 : hunger_cnt + 2'd1;
-                happy_cnt  <= happy_dec  ? 2'd0 : happy_cnt  + 2'd1;
+                hunger_cnt <= hunger_dec ? 5'd0 : hunger_cnt + 5'd1;
+                happy_cnt  <= happy_dec  ? 5'd0 : happy_cnt  + 5'd1;
             end
 
-            // Feed and Play restore their own stat immediately.
+            // // Feed and Play restore their own stat immediately.
             // They do not restart the periodic decay counters.
             if (act_feed)
                 hunger <= 4'd10;

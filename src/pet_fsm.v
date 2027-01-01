@@ -2,7 +2,7 @@
 
 module pet_fsm #(
     parameter HATCH_TIME = 10,
-    parameter ADULT_TIME = 40
+    parameter ADULT_TIME = 80
 )(
     input wire clk,
     input wire rst,
@@ -16,14 +16,32 @@ module pet_fsm #(
     input wire load_bad_care,
     output reg [1:0] state = 2'd0,
     output reg [11:0] age = 12'd0,
-    output wire bad_care
+    output reg bad_care = 1'b0
 );
     localparam EGG = 2'd0, BABY = 2'd1, ADULT = 2'd2, DEAD = 2'd3;
     wire depleted;
     assign depleted = (hunger == 0 || happy == 0);
 
-    // Reserved extension.
-    assign bad_care = 1'b0;
+    reg [2:0] care_count = 3'd0;
+    wire low_stats = (hunger <= 4'd2 || happy <= 4'd2);
+
+    always @(posedge clk) begin
+        if (rst) begin
+            bad_care <= 1'b0;
+            care_count <= 3'd0;
+        end else if (load_valid) begin
+            bad_care <= load_bad_care;
+            care_count <= 3'd0;
+        end else if (state != BABY || depleted || !low_stats) begin
+            care_count <= 3'd0;
+        end else if (tick_1hz && !sleep && !bad_care) begin
+            if (care_count == 3'd4) begin
+                bad_care <= 1'b1;
+                care_count <= 3'd0;
+            end else
+                care_count <= care_count + 3'd1;
+        end
+    end
 
     // Age changes only on a game-time tick.
     always @(posedge clk) begin
