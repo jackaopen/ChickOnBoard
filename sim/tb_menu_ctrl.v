@@ -9,7 +9,7 @@ module tb_menu_ctrl;
     integer errors = 0, checks = 0;
 
     always #10 clk = ~clk;
-    menu_ctrl dut (.clk(clk), .rst(rst), .key_sel(key_sel),
+    menu_ctrl #(.SEC(5)) dut (.clk(clk), .rst(rst), .key_sel(key_sel),
         .key_ok(key_ok), .state(state), .sleep(sleep),
         .menu_idx(menu_idx), .act_feed(act_feed), .act_play(act_play),
         .act_clean(act_clean), .happy_anim(happy_anim));
@@ -21,8 +21,7 @@ module tb_menu_ctrl;
         begin
             checks = checks + 1;
             if (menu_idx !== expected_menu ||
-                {act_feed, act_play, act_clean} !== expected_action ||
-                happy_anim !== 1'b0) begin
+                {act_feed, act_play, act_clean} !== expected_action) begin
                 errors = errors + 1;
                 $display("FAIL %0s menu=%0d action=%b expected=%0d,%b",
                     name, menu_idx, {act_feed, act_play, act_clean},
@@ -51,6 +50,19 @@ module tb_menu_ctrl;
             check(name, expected_menu, expected_action);
             @(negedge clk);
             check("action cleared on next clock", expected_menu, 3'b000);
+        end
+    endtask
+
+    task check_anim;
+        input [8*64-1:0] name;
+        input expected;
+        begin
+            checks = checks + 1;
+            if (happy_anim !== expected) begin
+                errors = errors + 1;
+                $display("FAIL %0s happy_anim=%b expected=%b", name, happy_anim, expected);
+            end else
+                $display("PASS %0s", name);
         end
     endtask
 
@@ -97,6 +109,44 @@ module tb_menu_ctrl;
         key_ok = 1;
         @(negedge clk);
         check("reset overrides both keys", 0, 3'b000);
+
+        rst = 0;
+        key_sel = 0;
+        key_ok = 0;
+        check_anim("reset clears animation", 0);
+        state = 1;
+        confirm("feed does not animate", 0, 3'b100);
+        check_anim("feed animation off", 0);
+        select_next;
+        sleep = 1;
+        confirm("sleep play blocked", 1, 3'b000);
+        check_anim("blocked play animation off", 0);
+        sleep = 0;
+        key_ok = 1;
+        @(negedge clk);
+        key_ok = 0;
+        check_anim("play starts animation", 1);
+        repeat (4) @(negedge clk);
+        check_anim("animation high for SEC clocks", 1);
+        @(negedge clk);
+        check_anim("animation expires", 0);
+        key_ok = 1;
+        @(negedge clk);
+        key_ok = 0;
+        repeat (3) @(negedge clk);
+        key_ok = 1;
+        @(negedge clk);
+        key_ok = 0;
+        repeat (4) @(negedge clk);
+        check_anim("repeated play restarts timer", 1);
+        @(negedge clk);
+        check_anim("restarted timer expires", 0);
+        key_ok = 1;
+        @(negedge clk);
+        key_ok = 0;
+        rst = 1;
+        @(negedge clk);
+        check_anim("reset interrupts animation", 0);
 
         if (errors == 0)
             $display("ALL PASS: %0d checks", checks);
