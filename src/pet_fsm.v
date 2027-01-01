@@ -2,7 +2,7 @@
 
 module pet_fsm #(
     parameter HATCH_TIME = 10,
-    parameter ADULT_TIME = 145
+    parameter ADULT_TIME = 80
 )(
     input wire clk,
     input wire rst,

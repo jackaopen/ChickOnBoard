@@ -79,17 +79,17 @@ module tb_pet_fsm;
         repeat (5) tick;
         check("sleep pauses age", 1, 10);
         sleep = 0;
-        repeat (134) tick;
-        check("second 144 baby", 1, 144);
+        repeat (69) tick;
+        check("second 79 baby", 1, 79);
         tick;
-        check("second 145 adult", 2, 145);
+        check("second 80 adult", 2, 80);
 
         hunger = 0;
         @(negedge clk);
-        check("adult hunger zero dies", 3, 145);
+        check("adult hunger zero dies", 3, 80);
         hunger = 8;
         repeat (5) tick;
-        check("dead stays dead and age frozen", 3, 145);
+        check("dead stays dead and age frozen", 3, 80);
 
         rst = 1;
         @(negedge clk);
@@ -104,10 +104,10 @@ module tb_pet_fsm;
         rst = 1;
         @(negedge clk);
         rst = 0;
-        repeat (144) tick;
+        repeat (79) tick;
         hunger = 0;
         tick;
-        check("death before growth on same tick", 3, 144);
+        check("death before growth on same tick", 3, 79);
         hunger = 8;
 
         rst = 1;
@@ -152,14 +152,18 @@ module tb_pet_fsm;
         happy = 8;
         tick;
         check_care("recovery does not clear flag", 1);
-        repeat (125) tick;
+        repeat (60) tick;
         check_care("flag persists into adult", 1);
+        if (state !== 2 || age !== 80) begin
+            errors = errors + 1;
+            $display("FAIL adult boundary after bad care");
+        end
         rst = 1;
         @(negedge clk);
         rst = 0;
         check_care("reset clears flag", 0);
         load_state = 2;
-        load_age = 145;
+        load_age = 80;
         load_bad_care = 1;
         load_valid = 1;
         @(negedge clk);
