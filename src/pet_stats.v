@@ -60,15 +60,15 @@ module pet_stats (
                 happy_cnt  <= happy_dec  ? 2'd0 : happy_cnt  + 2'd1;
             end
 
-            // Feed and Play restore their own stat immediately.
+            // Feed and Play restore up to three points, saturating at ten.
             // They do not restart the periodic decay counters.
             if (act_feed)
-                hunger <= 4'd10;
+                hunger <= (hunger >= 4'd7) ? 4'd10 : hunger + 4'd3;
             else if (hunger_dec)
                 hunger <= (hunger > drain) ? hunger - drain : 4'd0;
 
             if (act_play)
-                happy <= 4'd10;
+                happy <= (happy >= 4'd7) ? 4'd10 : happy + 4'd3;
             else if (happy_dec)
                 happy <= (happy > drain) ? happy - drain : 4'd0;
 
