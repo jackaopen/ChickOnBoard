@@ -13,7 +13,7 @@ module clk_en_gen #(
 
     reg  [25:0] sec_cnt   = 26'd0;
     reg  [25:0] blink_cnt = 26'd0;
-    wire [25:0] sec_limit = fast ? SEC/2 - 1 : SEC - 1;
+    wire [25:0] sec_limit = fast ? SEC/4 - 1 : SEC - 1;
 
     wire sec_done   = (sec_cnt >= sec_limit);
     wire blink_done = (blink_cnt >= SEC/2 - 1);
